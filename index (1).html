@@ -1,0 +1,766 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>জমি মাপ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1d6b45">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: একটি কলামের মোবাইল-প্রথম অ্যাপ। উপরে ট্যাব, নিচে মানচিত্র/ফর্ম, তার নিচে ফলাফল। */
+:root{
+  --bg:#f3f5f1; --surface:#ffffff; --fg:#17211b; --muted:#5b6a60; --line:#d8dfd9;
+  --accent:#1d6b45; --accent-fg:#ffffff; --accent-soft:#e1efe6; --danger:#b3261e;
+  --font:'Hind Siliguri',system-ui,-apple-system,'Noto Sans Bengali','Segoe UI',sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1511; --surface:#18201b; --fg:#e8efe9; --muted:#9aa89f; --line:#2b362f;
+    --accent:#5bc08b; --accent-fg:#06210f; --accent-soft:#1c2e24; --danger:#f2b8b5; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1511; --surface:#18201b; --fg:#e8efe9; --muted:#9aa89f; --line:#2b362f;
+  --accent:#5bc08b; --accent-fg:#06210f; --accent-soft:#1c2e24; --danger:#f2b8b5; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:16px;line-height:1.5;
+  padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px));
+  padding-block:14px 40px}
+.wrap{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+h1{font-size:1.4rem;margin:0;font-weight:700}
+.sub{margin:0;color:var(--muted);font-size:.9rem}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--line);padding:4px;border-radius:10px}
+.tabs button{border:0;background:transparent;color:var(--muted);font:600 .85rem var(--font);padding:9px 2px;border-radius:7px;cursor:pointer}
+.dagLbl{background:rgba(0,0,0,.65)!important;color:#7fe3ff!important;border:0!important;box-shadow:none!important;font:700 12px var(--font)!important;padding:1px 5px!important}
+.dagLbl:before{display:none!important}
+.file-group{margin-top:10px}
+.file-group h3{margin:0 0 4px;font-size:1rem}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.panel{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+#map{height:min(58vh,520px);border-radius:10px;border:1px solid var(--line);z-index:0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row>*{min-width:0}
+button.btn,.btn{border:1px solid var(--line);background:var(--surface);color:var(--fg);font:600 .9rem var(--font);padding:8px 12px;border-radius:8px;cursor:pointer}
+button.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button.btn.danger{color:var(--danger)}
+button.btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{font:500 .95rem var(--font);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+input.grow{flex:1 1 140px}
+label.f{display:flex;flex-direction:column;gap:3px;font-size:.8rem;color:var(--muted);flex:1 1 130px;min-width:0}
+label.f input{width:100%}
+.hint{color:var(--muted);font-size:.9rem;margin:0}
+.big{display:flex;align-items:baseline;gap:8px}
+.big .num{font-size:2.4rem;font-weight:700;color:var(--accent);line-height:1.1;font-variant-numeric:tabular-nums}
+.big .unit{font-size:1.1rem;font-weight:600}
+dl.units{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}
+dl.units div{background:var(--bg);border-radius:8px;padding:8px 10px}
+dl.units dt{font-size:.78rem;color:var(--muted)}
+dl.units dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:.8rem;color:var(--muted);font-weight:600}
+.pt span{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#ffd23f;color:#222;font:700 13px var(--font);border:2px solid #222;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.sidelbl span{position:absolute;transform:translate(-50%,-50%);background:rgba(0,0,0,.75);color:#fff;font:600 11px var(--font);padding:2px 6px;border-radius:4px;white-space:nowrap;pointer-events:none}
+.sides-grid{display:grid;gap:8px}
+.side-row{display:grid;grid-template-columns:minmax(70px,1fr) 1fr 1fr;gap:8px;align-items:end}
+.side-row .nm{font-weight:600;padding-bottom:8px}
+svg.preview{width:100%;max-height:260px;display:block;background:var(--bg);border-radius:8px}
+svg.preview text{fill:var(--fg);font:600 11px var(--font)}
+svg.preview polygon{fill:var(--accent-soft);stroke:var(--accent);stroke-width:2}
+.saved-item{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.saved-item:last-child{border-bottom:0}
+.saved-item .t{font-weight:700}
+.saved-item .s{font-size:.85rem;color:var(--muted)}
+.msg{font-size:.85rem;color:var(--accent);min-height:1.2em;margin:0}
+details summary{cursor:pointer;font-weight:600}
+details p,details li{font-size:.9rem;color:var(--muted)}
+.err{color:var(--danger);font-size:.9rem;margin:0}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>জমি মাপ</h1>
+    <p class="sub">শতক, কাঠা, বিঘা ও প্রতিটি বাহুর মাপ ফুট-ইঞ্চিতে</p>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tb-map" data-tab="map" aria-selected="true">মানচিত্র</button>
+    <button role="tab" id="tb-manual" data-tab="manual" aria-selected="false">হাতে মাপ</button>
+    <button role="tab" id="tb-saved" data-tab="saved" aria-selected="false">সংরক্ষিত দাগ</button>
+    <button role="tab" id="tb-files" data-tab="files" aria-selected="false">ম্যাপ ফাইল</button>
+  </div>
+
+  <!-- মানচিত্র ট্যাব -->
+  <section class="panel" id="tab-map">
+    <div class="row">
+      <button class="btn" id="btnSat" aria-pressed="true">স্যাটেলাইট</button>
+      <button class="btn" id="btnOsm" aria-pressed="false">রাস্তা</button>
+      <button class="btn" id="btnGps">আমার অবস্থান</button>
+      <button class="btn" id="btnFit">জমিতে জুম</button>
+    </div>
+    <div class="row">
+      <input class="grow" id="placeQ" type="search" placeholder="জায়গা খুঁজুন (গ্রাম, ইউনিয়ন, উপজেলা)">
+      <button class="btn" id="btnSearch">খুঁজুন</button>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="btnWhere">আমি কোন দাগে?</button>
+      <button class="btn" id="btnCorner">এখানকার কোণা যোগ</button>
+      <button class="btn" id="btnShowSaved" aria-pressed="true">সংরক্ষিত দাগ দেখান</button>
+    </div>
+    <p class="hint" id="gpsMsg"></p>
+    <div id="map" role="application" aria-label="মানচিত্র"></div>
+    <p class="hint" id="mapMsg">জমির এক এক কোণায় ট্যাপ করুন। বিন্দু টেনে সরানো যায়।</p>
+    <div class="row">
+      <button class="btn" id="btnUndo">শেষ বিন্দু মুছুন</button>
+      <button class="btn danger" id="btnClear">সব মুছুন</button>
+    </div>
+    <div class="card" id="mapResult"></div>
+    <div class="card" id="mapSaveBar"></div>
+  </section>
+
+  <!-- হাতে মাপ ট্যাব -->
+  <section class="panel" id="tab-manual" hidden>
+    <div class="card">
+      <label class="f" style="max-width:260px">জমির আকার
+        <select id="shape">
+          <option value="tri">ত্রিভুজ (৩ বাহু)</option>
+          <option value="quad" selected>চতুর্ভুজ (৪ বাহু + ১ কর্ণ)</option>
+        </select>
+      </label>
+      <p class="hint" style="margin-top:8px">ফিতা দিয়ে নেওয়া মাপ ফুট ও ইঞ্চিতে বসান। চতুর্ভুজের ক্ষেত্রে ক কোণা থেকে গ কোণা পর্যন্ত কর্ণের মাপও লাগবে।</p>
+      <div class="sides-grid" id="sideInputs" style="margin-top:10px"></div>
+      <p class="err" id="manualErr"></p>
+    </div>
+    <div class="card"><svg class="preview" id="preview" viewBox="0 0 320 240" role="img" aria-label="জমির আকৃতি"></svg></div>
+    <div class="card" id="manualResult"></div>
+    <div class="card" id="manualSaveBar"></div>
+  </section>
+
+  <!-- ম্যাপ ফাইল ট্যাব -->
+  <section class="panel" id="tab-files" hidden>
+    <div class="card">
+      <div class="row">
+        <label class="f">ফোল্ডার (যেমন মৌজার নাম)
+          <input id="folderName" list="folderList" autocomplete="off" placeholder="সাধারণ">
+          <datalist id="folderList"></datalist>
+        </label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="btn primary" for="fileAdd" style="cursor:pointer">PDF বা ছবি যোগ করুন</label>
+        <input type="file" id="fileAdd" accept=".pdf,image/*" multiple hidden>
+      </div>
+      <p class="msg" id="fileMsg"></p>
+      <p class="hint">ফাইলগুলো এই অ্যাপের নিজস্ব ফোল্ডারে (ব্রাউজারের ভেতরে) থাকে, ইন্টারনেট ছাড়াই খোলা যায়।</p>
+    </div>
+    <div class="card" id="fileList"></div>
+  </section>
+
+  <!-- সংরক্ষিত ট্যাব -->
+  <section class="panel" id="tab-saved" hidden>
+    <div class="card">
+      <div class="row">
+        <input class="grow" id="savedQ" type="search" placeholder="দাগ নম্বর, মৌজা বা খতিয়ান দিয়ে খুঁজুন">
+      </div>
+      <div id="savedList"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <button class="btn" id="btnExport">ব্যাকআপ নামান</button>
+        <label class="btn" for="fileImport" style="cursor:pointer">ফাইল থেকে আনুন</label>
+        <input type="file" id="fileImport" accept=".json,.geojson,.kml" hidden>
+      </div>
+      <p class="msg" id="importMsg"></p>
+      <details>
+        <summary>দাগ নম্বর দিয়ে খোঁজার নিয়ম</summary>
+        <p>মৌজা ম্যাপের দাগের সীমানার ডেটা কোনো ফ্রি ওপেন সোর্সে পাওয়া যায় না। তাই এখানে আপনি নিজে জমি এঁকে বা মেপে দাগ নম্বরসহ সংরক্ষণ করেন, পরে ওই নম্বর লিখে খুঁজে নেন।</p>
+        <p>আপনার কাছে দাগের সীমানার GeoJSON বা KML ফাইল থাকলে (যেমন GIS অফিস বা সার্ভেয়ারের কাছ থেকে), "ফাইল থেকে আনুন" দিয়ে একসাথে অনেক দাগ ঢোকানো যায়।</p>
+        <p>ব্যাকআপ ফাইল মাঝে মাঝে নামিয়ে রাখুন। ব্রাউজারের ডেটা মুছলে সংরক্ষিত দাগ চলে যায়।</p>
+      </details>
+      <details>
+        <summary>হিসাবের একক</summary>
+        <p>১ শতক = ৪৩৫.৬ বর্গফুট। ১ কাঠা = ৭২০ বর্গফুট। ১ বিঘা = ২০ কাঠা = ১৪,৪০০ বর্গফুট। ১ একর = ১০০ শতক। কোনো এলাকায় স্থানীয় কাঠা বা বিঘার মাপ ভিন্ন হলে শতকের হিসাব ধরে নিন।</p>
+      </details>
+    </div>
+  </section>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(function(){
+'use strict';
+var $ = function(s){ return document.querySelector(s); };
+var DIG = '০১২৩৪৫৬৭৮৯';
+var LET = ['ক','খ','গ','ঘ','ঙ','চ','ছ','জ','ঝ','ঞ','ট','ঠ','ড','ঢ','ণ','ত','থ','দ','ধ','ন'];
+var SQFT_M2 = 0.09290304, SHATAK_SQFT = 435.6, KATHA_SQFT = 720, BIGHA_SQFT = 14400, FT_M = 0.3048;
+function lab(i){ return LET[i] || bn(i+1); }
+function bn(v, d){
+  d = d || 0;
+  if(!isFinite(v)) return '–';
+  var s = Number(v).toFixed(d), parts = s.split('.'), ip = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  s = parts[1] ? ip + '.' + parts[1] : ip;
+  return s.replace(/\d/g, function(c){ return DIG[c]; });
+}
+function ftIn(m){
+  var totalIn = Math.round(m / FT_M * 12), f = Math.floor(totalIn / 12), i = totalIn % 12;
+  return bn(f) + ' ফুট ' + bn(i) + ' ইঞ্চি';
+}
+function ftInShort(m){
+  var totalIn = Math.round(m / FT_M * 12), f = Math.floor(totalIn / 12), i = totalIn % 12;
+  return bn(f) + '′' + bn(i) + '″';
+}
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+/* ---------- হিসাব ---------- */
+function latLngToXY(pts){
+  var lat0 = 0, lng0 = 0, i, R = 6371008.8, k = Math.PI / 180;
+  for(i = 0; i < pts.length; i++){ lat0 += pts[i][0]; lng0 += pts[i][1]; }
+  lat0 /= pts.length; lng0 /= pts.length;
+  return pts.map(function(p){
+    return { x: (p[1] - lng0) * Math.cos(lat0 * k) * R * k, y: (p[0] - lat0) * R * k };
+  });
+}
+function analyze(xy){
+  var n = xy.length, a = 0, sides = [], i;
+  if(n < 2) return null;
+  if(n === 2){
+    return { m2: 0, sqft: 0, sides: [Math.hypot(xy[1].x - xy[0].x, xy[1].y - xy[0].y)], closed: false };
+  }
+  for(i = 0; i < n; i++){
+    var p = xy[i], q = xy[(i + 1) % n];
+    a += p.x * q.y - q.x * p.y;
+    sides.push(Math.hypot(q.x - p.x, q.y - p.y));
+  }
+  var m2 = Math.abs(a) / 2;
+  return { m2: m2, sqft: m2 / SQFT_M2, sides: sides, closed: true };
+}
+function renderResult(el, res){
+  if(!res){ el.innerHTML = '<p class="hint">মাপ বসালে এখানে শতক ও বাহুর হিসাব দেখা যাবে।</p>'; return; }
+  var n = res.sides.length, html = '', i;
+  if(res.closed){
+    var sh = res.sqft / SHATAK_SQFT;
+    html += '<div class="big"><span class="num">' + bn(sh, 2) + '</span><span class="unit">শতক</span></div>';
+    html += '<dl class="units">' +
+      '<div><dt>একর</dt><dd>' + bn(sh / 100, 4) + '</dd></div>' +
+      '<div><dt>কাঠা</dt><dd>' + bn(res.sqft / KATHA_SQFT, 2) + '</dd></div>' +
+      '<div><dt>বিঘা</dt><dd>' + bn(res.sqft / BIGHA_SQFT, 3) + '</dd></div>' +
+      '<div><dt>বর্গফুট</dt><dd>' + bn(res.sqft, 0) + '</dd></div>' +
+      '<div><dt>বর্গমিটার</dt><dd>' + bn(res.m2, 1) + '</dd></div>' +
+      '</dl>';
+  }
+  html += '<div class="tablewrap"><table><thead><tr><th>বাহু</th><th>দৈর্ঘ্য</th><th>মিটার</th></tr></thead><tbody>';
+  for(i = 0; i < n; i++){
+    var nm = res.closed ? lab(i) + '–' + lab((i + 1) % n) : lab(0) + '–' + lab(1);
+    html += '<tr><td>' + nm + '</td><td>' + ftIn(res.sides[i]) + '</td><td>' + bn(res.sides[i], 2) + '</td></tr>';
+  }
+  html += '</tbody></table></div>';
+  if(res.closed){
+    var per = res.sides.reduce(function(a, b){ return a + b; }, 0);
+    html += '<p class="hint" style="margin-top:8px">পরিসীমা: ' + ftIn(per) + '</p>';
+  }
+  el.innerHTML = html;
+}
+
+/* ---------- সংরক্ষণ ---------- */
+var saved = [];
+function loadSaved(){ try{ saved = JSON.parse(localStorage.getItem('jomi.saved') || '[]'); if(!Array.isArray(saved)) saved = []; }catch(e){ saved = []; } }
+function persist(){ try{ localStorage.setItem('jomi.saved', JSON.stringify(saved)); return true; }catch(e){ return false; } }
+function saveBarHTML(p){
+  return '<div class="row">' +
+    '<label class="f">দাগ নম্বর<input id="' + p + 'Dag" inputmode="text" autocomplete="off"></label>' +
+    '<label class="f">মৌজা<input id="' + p + 'Mouza" autocomplete="off"></label>' +
+    '<label class="f">খতিয়ান<input id="' + p + 'Khat" autocomplete="off"></label>' +
+    '<label class="f" style="flex-basis:100%">নোট<input id="' + p + 'Note" autocomplete="off"></label>' +
+    '</div><div class="row" style="margin-top:10px"><button class="btn primary" id="' + p + 'Save">দাগ নম্বরসহ সংরক্ষণ</button></div>' +
+    '<p class="msg" id="' + p + 'Msg"></p>';
+}
+function wireSave(p, getData){
+  $('#' + p + 'Save').addEventListener('click', function(){
+    var msg = $('#' + p + 'Msg'), dag = $('#' + p + 'Dag').value.trim();
+    var d = getData();
+    if(!d){ msg.textContent = 'আগে জমির মাপ সম্পূর্ণ করুন।'; return; }
+    if(!dag){ msg.textContent = 'দাগ নম্বর লিখুন।'; return; }
+    var rec = { id: Date.now() + '-' + Math.floor(Math.random() * 1e4), dag: dag,
+      mouza: $('#' + p + 'Mouza').value.trim(), khatian: $('#' + p + 'Khat').value.trim(),
+      note: $('#' + p + 'Note').value.trim(), sqft: d.sqft, createdAt: new Date().toISOString() };
+    if(d.pts) rec.pts = d.pts;
+    if(d.manual) rec.manual = d.manual;
+    saved.unshift(rec);
+    msg.textContent = persist() ? 'সংরক্ষণ হয়েছে।' : 'এই ব্রাউজারে সংরক্ষণ করা যাচ্ছে না। ব্যাকআপ নামিয়ে রাখুন।';
+    renderSaved();
+  });
+}
+
+/* ---------- মানচিত্র ---------- */
+var map = null, base = {}, pts = [], markers = [], poly = null, lblLayer = null;
+var savedLayer = null, meMarker = null, meCircle = null, watchId = null, lastFix = null, showSavedOn = true, firstFix = true;
+function initMap(){
+  if(typeof L === 'undefined'){
+    $('#map').innerHTML = '<p class="hint" style="padding:16px">মানচিত্র লোড হয়নি। ইন্টারনেট সংযোগ দেখুন, তারপর পেজ রিফ্রেশ করুন। "হাতে মাপ" ট্যাব ইন্টারনেট ছাড়াই চলে।</p>';
+    return;
+  }
+  var view = [23.685, 90.356], zoom = 7;
+  try{ var v = JSON.parse(localStorage.getItem('jomi.view') || 'null'); if(v){ view = [v.lat, v.lng]; zoom = v.z; } }catch(e){}
+  map = L.map('map').setView(view, zoom);
+  base.sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 21, maxNativeZoom: 19, attribution: 'Imagery © Esri' });
+  base.osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { maxZoom: 21, maxNativeZoom: 19, attribution: '© OpenStreetMap' });
+  base.sat.addTo(map);
+  savedLayer = L.layerGroup().addTo(map);
+  lblLayer = L.layerGroup().addTo(map);
+  map.on('click', function(e){ pts.push([e.latlng.lat, e.latlng.lng]); rebuild(); });
+  map.on('moveend', function(){
+    try{ var c = map.getCenter(); localStorage.setItem('jomi.view', JSON.stringify({ lat: c.lat, lng: c.lng, z: map.getZoom() })); }catch(e){}
+  });
+}
+function setBase(name){
+  if(!map) return;
+  var other = name === 'sat' ? 'osm' : 'sat';
+  if(map.hasLayer(base[other])) map.removeLayer(base[other]);
+  base[name].addTo(map);
+  $('#btnSat').setAttribute('aria-pressed', String(name === 'sat'));
+  $('#btnOsm').setAttribute('aria-pressed', String(name === 'osm'));
+}
+function rebuild(){
+  if(!map) return;
+  markers.forEach(function(m){ map.removeLayer(m); });
+  markers = pts.map(function(p, i){
+    var m = L.marker(p, { draggable: true, icon: L.divIcon({ className: 'pt', html: '<span>' + lab(i) + '</span>', iconSize: [26, 26], iconAnchor: [13, 13] }) });
+    m.on('drag', function(e){ var ll = e.target.getLatLng(); pts[i] = [ll.lat, ll.lng]; drawShape(); });
+    m.addTo(map);
+    return m;
+  });
+  drawShape();
+}
+function drawShape(){
+  if(!map) return;
+  if(poly){ map.removeLayer(poly); poly = null; }
+  lblLayer.clearLayers();
+  if(pts.length >= 3) poly = L.polygon(pts, { color: '#ffd23f', weight: 2, fillOpacity: 0.15, interactive: false }).addTo(map);
+  else if(pts.length === 2) poly = L.polyline(pts, { color: '#ffd23f', weight: 2, interactive: false }).addTo(map);
+  var res = pts.length >= 2 ? analyze(latLngToXY(pts)) : null;
+  if(res){
+    var n = pts.length;
+    for(var i = 0; i < res.sides.length; i++){
+      var a = pts[i], b = pts[(i + 1) % n];
+      L.marker([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], {
+        interactive: false,
+        icon: L.divIcon({ className: 'sidelbl', html: '<span>' + ftInShort(res.sides[i]) + '</span>', iconSize: [0, 0] })
+      }).addTo(lblLayer);
+    }
+  }
+  renderResult($('#mapResult'), res);
+  $('#mapMsg').textContent = pts.length === 0 ? 'জমির এক এক কোণায় ট্যাপ করুন। বিন্দু টেনে সরানো যায়।' :
+    pts.length < 3 ? 'আরও কোণা ট্যাপ করুন। কমপক্ষে ৩টি লাগবে।' : 'বিন্দু টেনে কোণা ঠিক করুন।';
+}
+function fitPts(){
+  if(map && pts.length) map.fitBounds(L.latLngBounds(pts), { maxZoom: 20, padding: [30, 30] });
+}
+
+/* ---------- হাতে মাপ ---------- */
+var shapeSel = $('#shape'), sideBox = $('#sideInputs'), lastManual = null;
+function manualFields(){
+  return shapeSel.value === 'tri' ? ['ক–খ', 'খ–গ', 'গ–ক'] : ['ক–খ', 'খ–গ', 'গ–ঘ', 'ঘ–ক', 'কর্ণ ক–গ'];
+}
+function buildManualInputs(vals){
+  var names = manualFields();
+  sideBox.innerHTML = names.map(function(nm, i){
+    return '<div class="side-row"><div class="nm">' + nm + '</div>' +
+      '<label class="f">ফুট<input id="ft' + i + '" type="number" inputmode="decimal" min="0" step="any"></label>' +
+      '<label class="f">ইঞ্চি<input id="in' + i + '" type="number" inputmode="decimal" min="0" step="any"></label></div>';
+  }).join('');
+  names.forEach(function(nm, i){
+    $('#ft' + i).addEventListener('input', calcManual);
+    $('#in' + i).addEventListener('input', calcManual);
+    if(vals && vals[i]){ $('#ft' + i).value = vals[i][0]; $('#in' + i).value = vals[i][1]; }
+  });
+  calcManual();
+}
+function readFeet(i){
+  var f = parseFloat($('#ft' + i).value), n = parseFloat($('#in' + i).value);
+  var hasF = isFinite(f), hasN = isFinite(n);
+  if(!hasF && !hasN) return NaN;
+  return (hasF ? f : 0) + (hasN ? n : 0) / 12;
+}
+function calcManual(){
+  var names = manualFields(), v = [], i, err = $('#manualErr');
+  err.textContent = '';
+  for(i = 0; i < names.length; i++) v.push(readFeet(i));
+  var raw = names.map(function(nm, k){ return [$('#ft' + k).value, $('#in' + k).value]; });
+  if(v.some(function(x){ return !isFinite(x) || x <= 0; })){
+    lastManual = null; drawPreview(null); renderResult($('#manualResult'), null); return;
+  }
+  var m = v.map(function(x){ return x * FT_M; }), xy;
+  if(shapeSel.value === 'tri'){
+    var s1 = m[0], s2 = m[1], s3 = m[2];
+    var x = (s1 * s1 + s3 * s3 - s2 * s2) / (2 * s1), h2 = s3 * s3 - x * x;
+    if(h2 <= 0){ err.textContent = 'এই তিন মাপে ত্রিভুজ হয় না। যেকোনো দুই বাহুর যোগফল তৃতীয় বাহুর চেয়ে বড় হতে হবে।'; lastManual = null; drawPreview(null); renderResult($('#manualResult'), null); return; }
+    xy = [{ x: 0, y: 0 }, { x: s1, y: 0 }, { x: x, y: Math.sqrt(h2) }];
+  } else {
+    var ab = m[0], bc = m[1], cd = m[2], da = m[3], d = m[4];
+    var bx = (ab * ab + d * d - bc * bc) / (2 * d), by2 = ab * ab - bx * bx;
+    var dx = (da * da + d * d - cd * cd) / (2 * d), dy2 = da * da - dx * dx;
+    if(by2 <= 0 || dy2 <= 0){ err.textContent = 'এই মাপে চতুর্ভুজ হয় না। কর্ণ বা বাহুর মাপ আবার দেখুন।'; lastManual = null; drawPreview(null); renderResult($('#manualResult'), null); return; }
+    xy = [{ x: 0, y: 0 }, { x: bx, y: Math.sqrt(by2) }, { x: d, y: 0 }, { x: dx, y: -Math.sqrt(dy2) }];
+  }
+  var res = analyze(xy);
+  if(shapeSel.value === 'quad'){
+    // কর্ণ বাহু নয়, তাই শুধু ৪টি বাহু দেখানো হয়
+    var a4 = analyze(xy); res = a4;
+  }
+  lastManual = { sqft: res.sqft, manual: { shape: shapeSel.value, vals: raw } };
+  drawPreview(xy, res);
+  renderResult($('#manualResult'), res);
+}
+function drawPreview(xy, res){
+  var svg = $('#preview');
+  if(!xy){ svg.innerHTML = '<text x="160" y="124" text-anchor="middle">মাপ বসালে আকৃতি দেখা যাবে</text>'; return; }
+  var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  xy.forEach(function(p){ minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); });
+  var pad = 44, w = 320 - 2 * pad, h = 240 - 2 * pad;
+  var sc = Math.min(w / ((maxX - minX) || 1), h / ((maxY - minY) || 1));
+  var ox = (320 - (maxX - minX) * sc) / 2, oy = (240 - (maxY - minY) * sc) / 2;
+  var P = xy.map(function(p){ return { x: ox + (p.x - minX) * sc, y: 240 - (oy + (p.y - minY) * sc) }; });
+  var s = '<polygon points="' + P.map(function(p){ return p.x.toFixed(1) + ',' + p.y.toFixed(1); }).join(' ') + '"/>';
+  var cx = P.reduce(function(a, p){ return a + p.x; }, 0) / P.length, cy = P.reduce(function(a, p){ return a + p.y; }, 0) / P.length;
+  P.forEach(function(p, i){
+    var q = P[(i + 1) % P.length];
+    var mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, vx = mx - cx, vy = my - cy, L2 = Math.hypot(vx, vy) || 1;
+    s += '<text x="' + (mx + vx / L2 * 14).toFixed(1) + '" y="' + (my + vy / L2 * 14 + 4).toFixed(1) + '" text-anchor="middle">' + ftInShort(res.sides[i]) + '</text>';
+    var lx = p.x + (p.x - cx) / (Math.hypot(p.x - cx, p.y - cy) || 1) * 13, ly = p.y + (p.y - cy) / (Math.hypot(p.x - cx, p.y - cy) || 1) * 13 + 4;
+    s += '<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="middle" style="fill:var(--accent)">' + lab(i) + '</text>';
+  });
+  svg.innerHTML = s;
+}
+
+/* ---------- সংরক্ষিত তালিকা ---------- */
+function renderSaved(){
+  var q = $('#savedQ').value.trim().toLowerCase(), box = $('#savedList');
+  var list = saved.filter(function(r){
+    if(!q) return true;
+    return [r.dag, r.mouza, r.khatian, r.note].join(' ').toLowerCase().indexOf(q) >= 0;
+  });
+  drawSavedLayer();
+  if(!list.length){
+    box.innerHTML = '<p class="hint" style="padding:8px 0">' + (saved.length ? 'এই নম্বরে কিছু পাওয়া যায়নি।' : 'এখনও কোনো দাগ সংরক্ষণ করা হয়নি। মানচিত্র বা হাতে মাপ ট্যাব থেকে দাগ নম্বরসহ সংরক্ষণ করুন।') + '</p>';
+    return;
+  }
+  box.innerHTML = list.map(function(r){
+    var sub = [r.mouza ? 'মৌজা ' + esc(r.mouza) : '', r.khatian ? 'খতিয়ান ' + esc(r.khatian) : '', r.sqft ? bn(r.sqft / SHATAK_SQFT, 2) + ' শতক' : '', r.note ? esc(r.note) : ''].filter(Boolean).join(' · ');
+    return '<div class="saved-item"><div style="min-width:0"><div class="t">দাগ নং ' + esc(r.dag) + '</div><div class="s">' + sub + '</div></div>' +
+      '<div class="row"><button class="btn" data-open="' + esc(r.id) + '">দেখুন</button><button class="btn danger" data-del="' + esc(r.id) + '">মুছুন</button></div></div>';
+  }).join('');
+}
+$('#savedList').addEventListener('click', function(e){
+  var t = e.target;
+  if(!(t instanceof HTMLElement)) return;
+  var oid = t.getAttribute('data-open'), did = t.getAttribute('data-del');
+  if(did){
+    if(t.getAttribute('data-sure') !== '1'){ t.setAttribute('data-sure', '1'); t.textContent = 'নিশ্চিত?'; return; }
+    saved = saved.filter(function(r){ return r.id !== did; });
+    persist(); renderSaved(); return;
+  }
+  if(oid){
+    var r = saved.filter(function(x){ return x.id === oid; })[0];
+    if(!r) return;
+    if(r.pts){
+      showTab('map'); pts = r.pts.map(function(p){ return [p[0], p[1]]; }); rebuild(); fitPts();
+    } else if(r.manual){
+      showTab('manual'); shapeSel.value = r.manual.shape; buildManualInputs(r.manual.vals);
+    }
+  }
+});
+$('#savedQ').addEventListener('input', renderSaved);
+
+/* ---------- আমদানি / ব্যাকআপ ---------- */
+function dropClosing(ring){
+  var a = ring[0], b = ring[ring.length - 1];
+  return (ring.length > 3 && a[0] === b[0] && a[1] === b[1]) ? ring.slice(0, -1) : ring;
+}
+function fromGeoJSON(g){
+  var feats = g.type === 'FeatureCollection' ? g.features : g.type === 'Feature' ? [g] : [{ type: 'Feature', properties: {}, geometry: g }];
+  var out = [];
+  feats.forEach(function(f){
+    var geom = f && f.geometry, ring = null;
+    if(!geom) return;
+    if(geom.type === 'Polygon') ring = geom.coordinates[0];
+    else if(geom.type === 'MultiPolygon') ring = geom.coordinates[0][0];
+    if(!ring || ring.length < 3) return;
+    var pr = f.properties || {};
+    var dag = pr.dag || pr.dag_no || pr.DAG_NO || pr.DAG || pr.plot || pr.plot_no || pr.PLOT_NO || pr.name || pr.Name || '';
+    var latlng = dropClosing(ring.map(function(c){ return [c[1], c[0]]; }));
+    var sq = analyze(latLngToXY(latlng)).sqft;
+    out.push({ dag: String(dag || '?'), mouza: String(pr.mouza || pr.MOUZA || pr.mouza_name || ''), khatian: String(pr.khatian || pr.KHATIAN || ''), note: '', pts: latlng, sqft: sq });
+  });
+  return out;
+}
+function fromKML(text){
+  var doc = new DOMParser().parseFromString(text, 'text/xml'), pms = doc.getElementsByTagName('Placemark'), out = [];
+  for(var i = 0; i < pms.length; i++){
+    var nm = pms[i].getElementsByTagName('name')[0], co = pms[i].getElementsByTagName('coordinates')[0];
+    if(!co) continue;
+    var ring = co.textContent.trim().split(/\s+/).map(function(s){ var a = s.split(',').map(parseFloat); return [a[1], a[0]]; }).filter(function(p){ return isFinite(p[0]) && isFinite(p[1]); });
+    if(ring.length < 3) continue;
+    ring = dropClosing(ring);
+    out.push({ dag: nm ? nm.textContent.trim() : '?', mouza: '', khatian: '', note: '', pts: ring, sqft: analyze(latLngToXY(ring)).sqft });
+  }
+  return out;
+}
+$('#fileImport').addEventListener('change', function(e){
+  var f = e.target.files && e.target.files[0], msg = $('#importMsg');
+  if(!f) return;
+  var rd = new FileReader();
+  rd.onload = function(){
+    var items = [];
+    try{
+      var txt = String(rd.result);
+      if(/\.kml$/i.test(f.name) || /^\s*<\?xml|^\s*<kml/i.test(txt)) items = fromKML(txt);
+      else {
+        var j = JSON.parse(txt);
+        items = Array.isArray(j) ? j.filter(function(r){ return r && r.dag && (r.pts || r.manual); }) : fromGeoJSON(j);
+      }
+    }catch(err){ msg.textContent = 'ফাইলটি পড়া যায়নি।'; return; }
+    if(!items.length){ msg.textContent = 'ফাইলে কোনো জমির সীমানা পাওয়া যায়নি।'; return; }
+    items.forEach(function(r, k){ if(!r.id) r.id = Date.now() + '-' + k + '-' + Math.floor(Math.random() * 1e4); });
+    var have = {}; saved.forEach(function(r){ have[r.id] = 1; });
+    var fresh = items.filter(function(r){ return !have[r.id]; });
+    saved = fresh.concat(saved);
+    persist(); renderSaved();
+    msg.textContent = bn(fresh.length) + 'টি দাগ যোগ হয়েছে।';
+  };
+  rd.readAsText(f);
+  e.target.value = '';
+});
+$('#btnExport').addEventListener('click', function(){
+  var blob = new Blob([JSON.stringify(saved, null, 1)], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'jomi-backup.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+});
+
+/* ---------- ট্যাব ও বোতাম ---------- */
+function showTab(name){
+  ['map', 'manual', 'saved', 'files'].forEach(function(t){
+    $('#tab-' + t).hidden = t !== name;
+    $('#tb-' + t).setAttribute('aria-selected', String(t === name));
+  });
+  if(name === 'map' && map) setTimeout(function(){ map.invalidateSize(); }, 50);
+  if(name === 'saved') renderSaved();
+  if(name === 'files') renderFiles();
+}
+document.querySelectorAll('.tabs button').forEach(function(b){
+  b.addEventListener('click', function(){ showTab(b.getAttribute('data-tab')); });
+});
+$('#btnSat').addEventListener('click', function(){ setBase('sat'); });
+$('#btnOsm').addEventListener('click', function(){ setBase('osm'); });
+$('#btnFit').addEventListener('click', fitPts);
+$('#btnUndo').addEventListener('click', function(){ pts.pop(); rebuild(); });
+$('#btnClear').addEventListener('click', function(){
+  var b = $('#btnClear');
+  if(b.getAttribute('data-sure') !== '1'){ b.setAttribute('data-sure', '1'); b.textContent = 'নিশ্চিত? আবার ট্যাপ করুন'; setTimeout(function(){ b.removeAttribute('data-sure'); b.textContent = 'সব মুছুন'; }, 3000); return; }
+  b.removeAttribute('data-sure'); b.textContent = 'সব মুছুন'; pts = []; rebuild();
+});
+function doSearch(){
+  var q = $('#placeQ').value.trim();
+  if(!q || !map) return;
+  $('#mapMsg').textContent = 'খুঁজছি…';
+  fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=bd&q=' + encodeURIComponent(q))
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      if(!j.length){ $('#mapMsg').textContent = 'জায়গাটি পাওয়া যায়নি। ইংরেজি নামে চেষ্টা করুন।'; return; }
+      map.setView([parseFloat(j[0].lat), parseFloat(j[0].lon)], 17);
+      $('#mapMsg').textContent = 'মানচিত্র সরানো হয়েছে।';
+    })
+    .catch(function(){ $('#mapMsg').textContent = 'খোঁজা যায়নি। ইন্টারনেট সংযোগ দেখুন।'; });
+}
+$('#btnSearch').addEventListener('click', doSearch);
+$('#placeQ').addEventListener('keydown', function(e){ if(e.key === 'Enter') doSearch(); });
+shapeSel.addEventListener('change', function(){ buildManualInputs(); });
+
+/* ---------- সংরক্ষিত দাগ ম্যাপে ---------- */
+function centroid(ring){
+  var a = 0, b = 0;
+  ring.forEach(function(p){ a += p[0]; b += p[1]; });
+  return [a / ring.length, b / ring.length];
+}
+function drawSavedLayer(){
+  if(!map || !savedLayer) return;
+  savedLayer.clearLayers();
+  if(!showSavedOn) return;
+  saved.forEach(function(r){
+    if(!r.pts || r.pts.length < 3) return;
+    var pg = L.polygon(r.pts, { color: '#7fe3ff', weight: 2, fillOpacity: 0.08 });
+    pg.bindTooltip(String(r.dag), { permanent: true, direction: 'center', className: 'dagLbl' });
+    pg.on('click', function(e){
+      L.DomEvent.stopPropagation(e);
+      pts = r.pts.map(function(p){ return [p[0], p[1]]; }); rebuild();
+      $('#mapMsg').textContent = 'দাগ নং ' + r.dag + ' মাপার জন্য খোলা হয়েছে।';
+    });
+    pg.addTo(savedLayer);
+  });
+}
+function inRing(pt, ring){
+  var x = pt[1], y = pt[0], inside = false, i, j;
+  for(i = 0, j = ring.length - 1; i < ring.length; j = i++){
+    var xi = ring[i][1], yi = ring[i][0], xj = ring[j][1], yj = ring[j][0];
+    if(((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+  }
+  return inside;
+}
+function whereAmI(){
+  var msg = $('#gpsMsg');
+  if(!lastFix){ msg.textContent = 'অবস্থান এখনও পাওয়া যায়নি। কয়েক সেকেন্ড অপেক্ষা করুন।'; return; }
+  var here = [lastFix.lat, lastFix.lng], hit = saved.filter(function(r){ return r.pts && r.pts.length >= 3 && inRing(here, r.pts); });
+  var acc = bn(lastFix.acc, 0) + ' মিটার';
+  if(hit.length){
+    msg.textContent = 'আপনি সংরক্ষিত দাগ নং ' + hit.map(function(r){ return r.dag; }).join(', ') + ' এর ভেতরে আছেন (GPS ভুল ±' + acc + ')।';
+    return;
+  }
+  var best = null, bd = Infinity;
+  saved.forEach(function(r){
+    if(!r.pts || r.pts.length < 3) return;
+    var c = centroid(r.pts), d = map ? map.distance(here, c) : Infinity;
+    if(d < bd){ bd = d; best = r; }
+  });
+  msg.textContent = best ? 'কোনো সংরক্ষিত দাগের ভেতরে নেই। সবচেয়ে কাছে দাগ নং ' + best.dag + ' (প্রায় ' + bn(bd, 0) + ' মিটার দূরে)। GPS ভুল ±' + acc + '।' :
+    'এখানে কোনো দাগ সংরক্ষিত নেই। কোণায় কোণায় দাঁড়িয়ে "এখানকার কোণা যোগ" চাপুন, তারপর দাগ নম্বর দিয়ে সংরক্ষণ করুন।';
+}
+function startGps(){
+  if(!map) return;
+  if(!navigator.geolocation){ $('#gpsMsg').textContent = 'এই ব্রাউজারে অবস্থান পাওয়া যায় না।'; return; }
+  if(watchId !== null) return;
+  $('#gpsMsg').textContent = 'অবস্থান খুঁজছি…';
+  watchId = navigator.geolocation.watchPosition(function(p){
+    lastFix = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+    var ll = [lastFix.lat, lastFix.lng];
+    if(!meMarker){
+      meCircle = L.circle(ll, { radius: lastFix.acc, color: '#3b82f6', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(map);
+      meMarker = L.circleMarker(ll, { radius: 7, color: '#fff', weight: 2, fillColor: '#3b82f6', fillOpacity: 1, interactive: false }).addTo(map);
+    } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll); meCircle.setRadius(lastFix.acc); }
+    if(firstFix){ firstFix = false; map.setView(ll, 19); }
+    $('#gpsMsg').textContent = 'আপনার অবস্থান ধরা পড়েছে (GPS ভুল ±' + bn(lastFix.acc, 0) + ' মিটার)। কোণায় দাঁড়ালে ভুল কম হলে কোণা যোগ করুন।';
+  }, function(){
+    watchId = null;
+    $('#gpsMsg').textContent = 'অবস্থান পাওয়া যায়নি। ব্রাউজারে লোকেশনের অনুমতি দিন এবং ফোনের GPS চালু করুন।';
+  }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+}
+$('#btnWhere').addEventListener('click', function(){ if(watchId === null){ startGps(); } else { whereAmI(); } });
+$('#btnGps').addEventListener('click', function(){ if(lastFix && map){ map.setView([lastFix.lat, lastFix.lng], 19); } else { startGps(); } });
+$('#btnCorner').addEventListener('click', function(){
+  if(!lastFix){ if(watchId === null) startGps(); $('#gpsMsg').textContent = 'অবস্থান ধরা পড়লে আবার চাপুন।'; return; }
+  pts.push([lastFix.lat, lastFix.lng]); rebuild();
+  $('#gpsMsg').textContent = 'কোণা ' + lab(pts.length - 1) + ' যোগ হয়েছে (ভুল ±' + bn(lastFix.acc, 0) + ' মিটার)। পরের কোণায় গিয়ে আবার চাপুন।';
+});
+$('#btnShowSaved').addEventListener('click', function(){
+  showSavedOn = !showSavedOn; $('#btnShowSaved').setAttribute('aria-pressed', String(showSavedOn)); drawSavedLayer();
+});
+
+/* ---------- ম্যাপ ফাইল (IndexedDB) ---------- */
+var fdb = null;
+function openFdb(cb){
+  if(fdb){ cb(fdb); return; }
+  try{
+    var rq = indexedDB.open('jomi-files', 1);
+    rq.onupgradeneeded = function(){ rq.result.createObjectStore('files', { keyPath: 'id' }); };
+    rq.onsuccess = function(){ fdb = rq.result; cb(fdb); };
+    rq.onerror = function(){ cb(null); };
+  }catch(e){ cb(null); }
+}
+function allFiles(cb){
+  openFdb(function(db){
+    if(!db){ cb(null); return; }
+    var rq = db.transaction('files').objectStore('files').getAll();
+    rq.onsuccess = function(){ cb(rq.result || []); };
+    rq.onerror = function(){ cb(null); };
+  });
+}
+function sizeText(n){ return n > 1048576 ? bn(n / 1048576, 1) + ' MB' : bn(n / 1024, 0) + ' KB'; }
+function renderFiles(){
+  var box = $('#fileList');
+  allFiles(function(list){
+    if(list === null){ box.innerHTML = '<p class="err">এই ব্রাউজারে ফাইল সংরক্ষণ চালু নেই (প্রাইভেট মোডে এমন হয়)।</p>'; return; }
+    var groups = {};
+    list.forEach(function(f){ (groups[f.folder] = groups[f.folder] || []).push(f); });
+    var names = Object.keys(groups).sort();
+    $('#folderList').innerHTML = names.map(function(n){ return '<option value="' + esc(n) + '">'; }).join('');
+    if(!names.length){ box.innerHTML = '<p class="hint">এখনও কোনো ম্যাপ ফাইল নেই। ফোল্ডারের নাম দিয়ে PDF বা ছবি যোগ করুন।</p>'; return; }
+    box.innerHTML = names.map(function(n){
+      return '<div class="file-group"><h3>' + esc(n) + ' (' + bn(groups[n].length) + ')</h3>' +
+        groups[n].sort(function(a, b){ return b.added - a.added; }).map(function(f){
+          return '<div class="saved-item"><div style="min-width:0"><div class="t" style="word-break:break-all">' + esc(f.name) + '</div><div class="s">' + sizeText(f.size) + '</div></div>' +
+            '<div class="row"><button class="btn" data-fopen="' + esc(f.id) + '">খুলুন</button><button class="btn danger" data-fdel="' + esc(f.id) + '">মুছুন</button></div></div>';
+        }).join('') + '</div>';
+    }).join('');
+  });
+}
+$('#fileAdd').addEventListener('change', function(e){
+  var files = Array.prototype.slice.call(e.target.files || []), msg = $('#fileMsg');
+  var folder = $('#folderName').value.trim() || 'সাধারণ';
+  e.target.value = '';
+  if(!files.length) return;
+  openFdb(function(db){
+    if(!db){ msg.textContent = 'ফাইল সংরক্ষণ করা যাচ্ছে না।'; return; }
+    var tx = db.transaction('files', 'readwrite'), st = tx.objectStore('files');
+    files.forEach(function(f, k){
+      st.put({ id: Date.now() + '-' + k + '-' + Math.floor(Math.random() * 1e4), folder: folder, name: f.name, type: f.type, size: f.size, added: Date.now(), blob: f });
+    });
+    tx.oncomplete = function(){ msg.textContent = bn(files.length) + 'টি ফাইল "' + folder + '" ফোল্ডারে সংরক্ষণ হয়েছে।'; renderFiles(); };
+    tx.onerror = function(){ msg.textContent = 'সংরক্ষণ হয়নি। ফোনের জায়গা কম থাকতে পারে।'; };
+  });
+});
+$('#fileList').addEventListener('click', function(e){
+  var t = e.target;
+  if(!(t instanceof HTMLElement)) return;
+  var oid = t.getAttribute('data-fopen'), did = t.getAttribute('data-fdel');
+  if(did){
+    if(t.getAttribute('data-sure') !== '1'){ t.setAttribute('data-sure', '1'); t.textContent = 'নিশ্চিত?'; return; }
+    openFdb(function(db){ var tx = db.transaction('files', 'readwrite'); tx.objectStore('files').delete(did); tx.oncomplete = renderFiles; });
+    return;
+  }
+  if(oid){
+    openFdb(function(db){
+      var rq = db.transaction('files').objectStore('files').get(oid);
+      rq.onsuccess = function(){
+        var f = rq.result; if(!f) return;
+        var url = URL.createObjectURL(f.blob), a = document.createElement('a');
+        a.href = url; a.target = '_blank'; a.rel = 'noopener';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+      };
+    });
+  }
+});
+
+/* ---------- শুরু ---------- */
+$('#mapSaveBar').innerHTML = saveBarHTML('m');
+$('#manualSaveBar').innerHTML = saveBarHTML('h');
+wireSave('m', function(){
+  if(pts.length < 3) return null;
+  var r = analyze(latLngToXY(pts));
+  return { sqft: r.sqft, pts: pts.map(function(p){ return [p[0], p[1]]; }) };
+});
+wireSave('h', function(){ return lastManual; });
+loadSaved();
+initMap();
+if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
+renderResult($('#mapResult'), null);
+buildManualInputs();
+renderSaved();
+})();
+</script>
+</body>
+</html>
